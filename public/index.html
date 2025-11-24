@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物流地址修正工具 Pro</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f6f9; padding-top: 30px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .diff-highlight { color: #dc3545; font-weight: bold; text-decoration: line-through; opacity: 0.7; }
+        .upload-drop-zone { border: 2px dashed #ced4da; border-radius: 10px; padding: 40px 20px; text-align: center; cursor: pointer; background-color: #fff; transition: all 0.3s ease; }
+        .upload-drop-zone:hover, .upload-drop-zone.dragover { border-color: #0d6efd; background-color: #e9ecef; transform: scale(1.01); }
+        .badge-hk { background-color: #198754; font-weight: normal; } 
+        .badge-warning-custom { background-color: #ffc107; color: #000; font-weight: normal; }
+        .nav-tabs .nav-link.active { font-weight: bold; border-top: 3px solid #0d6efd; color: #0d6efd; }
+        .nav-tabs .nav-link { color: #495057; }
+        
+        /* 手动查询结果样式优化 */
+        .manual-field-group { background: white; border: 1px solid #dee2e6; border-radius: 6px; padding: 10px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+        .manual-field-label { font-size: 0.8rem; color: #6c757d; display: block; margin-bottom: 2px; }
+        .manual-field-value { font-weight: bold; font-size: 1.05rem; color: #212529; }
+        .btn-icon { padding: 4px 8px; font-size: 0.9rem; border: none; background: #f8f9fa; color: #0d6efd; border-radius: 4px; transition: all 0.2s; }
+        .btn-icon:hover { background: #e9ecef; color: #0a58ca; }
+    </style>
+</head>
+<body>
+
+<div class="container pb-5">
+    <div class="text-center mb-4">
+        <h3>📦 全球物流地址校验系统 V2.1</h3>
+    </div>
+
+    <ul class="nav nav-tabs mb-4 shadow-sm bg-white rounded" id="myTab" role="tablist">
+        <li class="nav-item"><button class="nav-link active py-3 px-4" id="batch-tab" data-bs-toggle="tab" data-bs-target="#batch-pane">📊 批量文件处理</button></li>
+        <li class="nav-item"><button class="nav-link py-3 px-4" id="manual-tab" data-bs-toggle="tab" data-bs-target="#manual-pane">🔍 手动地址查询</button></li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="batch-pane">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <form id="uploadForm">
+                        <div id="dropZone" class="upload-drop-zone mb-3">
+                            <div class="mb-2">📁</div>
+                            <p class="fs-5 mb-1">点击选择文件，或将 Excel 拖拽到这里</p>
+                            <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" hidden>
+                        </div>
+                        <div id="fileInfo" class="alert alert-info d-none d-flex justify-content-between">
+                            <span id="fileName"></span> <button type="button" class="btn-close" onclick="resetFile()"></button>
+                        </div>
+                        <div class="d-grid"><button type="submit" class="btn btn-primary btn-lg" id="submitBtn">🚀 开始批量校验</button></div>
+                    </form>
+                    <div id="loading" class="mt-4 text-center d-none">
+                        <div class="spinner-border text-primary"></div>
+                        <p class="mt-2 text-muted">正在处理地址数据...</p>
+                    </div>
+                </div>
+            </div>
+            <div id="resultSection" class="mt-4 d-none">
+                <div class="alert alert-success d-flex justify-content-between align-items-center shadow-sm">
+                    <span id="resultSummary" class="fw-bold"></span>
+                    <a id="downloadBtn" href="#" class="btn btn-success fw-bold shadow-sm">⬇️ 导出修正后的 Excel</a>
+                </div>
+                <div class="table-responsive bg-white rounded shadow-sm p-3">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr><th>单号</th><th>异常类型</th><th>原地址信息</th><th>修正建议</th><th>操作</th></tr>
+                        </thead>
+                        <tbody id="resultTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="manual-pane">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">输入地址</label>
+                        <textarea class="form-control" id="manualAddressInput" rows="3" placeholder="粘贴整段地址，例如: 1600 Amphitheatre Pkwy, Mountain View"></textarea>
+                    </div>
+                    <div class="d-grid"><button class="btn btn-success" onclick="checkSingleAddress()">🔍 立即校验</button></div>
+
+                    <div id="manualResult" class="mt-4 d-none">
+                        <hr>
+                        <h5 class="mb-3">✅ 校验结果</h5>
+                        
+                        <div class="bg-light p-3 rounded mb-3 border">
+                            <label class="manual-field-label">完整标准格式</label>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span id="resFullAddr" class="text-primary fw-bold"></span>
+                                <button class="btn-icon" onclick="copyTextPure(document.getElementById('resFullAddr').innerText)"><i class="bi bi-clipboard"></i> 复制</button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <div class="manual-field-group">
+                                    <div>
+                                        <label class="manual-field-label">State (州/省)</label>
+                                        <div id="resState" class="manual-field-value">-</div>
+                                    </div>
+                                    <button class="btn-icon" onclick="copyTextPure(document.getElementById('resState').innerText)"><i class="bi bi-clipboard"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="manual-field-group">
+                                    <div>
+                                        <label class="manual-field-label">City (城市)</label>
+                                        <div id="resCity" class="manual-field-value">-</div>
+                                    </div>
+                                    <button class="btn-icon" onclick="copyTextPure(document.getElementById('resCity').innerText)"><i class="bi bi-clipboard"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="manual-field-group">
+                                    <div>
+                                        <label class="manual-field-label">Zip (邮编)</label>
+                                        <div id="resZip" class="manual-field-value">-</div>
+                                    </div>
+                                    <button class="btn-icon" onclick="copyTextPure(document.getElementById('resZip').innerText)"><i class="bi bi-clipboard"></i></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-2 p-3 rounded bg-warning-subtle border border-warning-subtle">
+                            <strong>⚠️ 地址状态诊断:</strong>
+                            <ul id="resIssues" class="mb-0 mt-1 ps-3">
+                                </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // --- 批量处理逻辑 (保持不变) ---
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const fileName = document.getElementById('fileName');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => {dropZone.classList.remove('dragover'); });
+    dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); if(e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+    fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+    document.addEventListener('paste', (e) => { if (document.querySelector('#batch-tab.active') && e.clipboardData.files.length) { fileInput.files = e.clipboardData.files; handleFiles(fileInput.files); } });
+
+    function handleFiles(files) { fileInput.files = files; fileName.textContent = files[0].name; dropZone.classList.add('d-none'); fileInfo.classList.remove('d-none'); }
+    function resetFile() { fileInput.value = ''; dropZone.classList.remove('d-none'); fileInfo.classList.add('d-none'); document.getElementById('resultSection').classList.add('d-none'); }
+
+    document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        if(!fileInput.files.length) return alert('请选择文件');
+        const formData = new FormData(); formData.append('file', fileInput.files[0]);
+        const btn = document.getElementById('submitBtn'); const loading = document.getElementById('loading');
+        btn.disabled = true; loading.classList.remove('d-none'); document.getElementById('resultSection').classList.add('d-none'); document.getElementById('resultTableBody').innerHTML = '';
+
+        try {
+            const res = await fetch('/api/process-orders', { method: 'POST', body: formData });
+            const result = await res.json();
+            if(!res.ok) throw new Error(result.error);
+            renderBatchTable(result.data);
+            document.getElementById('resultSummary').textContent = `✅ 检测完成：发现 ${result.fixCount} 条异常。`;
+            const dlBtn = document.getElementById('downloadBtn');
+            if(result.downloadUrl) { dlBtn.href = result.downloadUrl; dlBtn.classList.remove('d-none'); }
+            document.getElementById('resultSection').classList.remove('d-none');
+        } catch(e) { alert('错误: ' + e.message); } finally { btn.disabled = false; loading.classList.add('d-none'); }
+    });
+
+    function renderBatchTable(data) {
+        const tbody = document.getElementById('resultTableBody'); tbody.innerHTML = '';
+        data.forEach(item => {
+            const tr = document.createElement('tr');
+            const copyObj = { state: item.corrected?.state, city: item.corrected?.city, zip: item.corrected?.zip, address: item.corrected?.formatted_address };
+            let zipHtml = ''; const zip = item.corrected?.zip;
+            if (zip === '999077') zipHtml = `<span class="badge badge-hk">999077 (默认)</span>`;
+            else if (zip) zipHtml = `<strong>${zip}</strong>`;
+            else zipHtml = `<span class="badge badge-danger-custom">⚠️ 精度不足</span>`;
+
+            tr.innerHTML = `
+                <td><strong>${item.orderId}</strong></td>
+                <td><span class="badge bg-danger">${item.issueType}</span></td>
+                <td class="small text-muted">Zip: ${item.original.zip||'-'}<br>State: ${item.original.state}<br>${item.original.address}</td>
+                <td class="small"><div class="text-success">Zip: ${zipHtml}<br>State: <strong>${item.corrected?.state||'-'}</strong><br>${item.corrected?.formatted_address||''}</div></td>
+                <td>${item.corrected ? `<button class="btn btn-sm btn-outline-primary copy-btn" onclick='copyText(this, ${JSON.stringify(copyObj)})'>复制</button>` : ''}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+    
+    // --- 通用复制函数 ---
+    async function copyText(btn, dataObj) {
+        const text = `${dataObj.state}, ${dataObj.city}, ${dataObj.zip}`;
+        await navigator.clipboard.writeText(text);
+        const original = btn.innerText; btn.innerText = '已复制!'; btn.classList.replace('btn-outline-primary','btn-success');
+        setTimeout(() => { btn.innerText = original; btn.classList.replace('btn-success','btn-outline-primary'); }, 1500);
+    }
+    
+    // 纯文本复制
+    async function copyTextPure(text) {
+        if(!text || text === '-') return;
+        await navigator.clipboard.writeText(text);
+        alert('已复制: ' + text); // 简单提示，避免复杂的 UI 状态管理
+    }
+
+    // ===========================
+    // 4. 手动查询逻辑 (增强版：支持错误诊断)
+    // ===========================
+    async function checkSingleAddress() {
+        const addrInput = document.getElementById('manualAddressInput');
+        const addr = addrInput.value.trim();
+        
+        if(!addr) return alert('请输入地址');
+
+        // UI Loading 状态
+        const btn = document.querySelector('#manual-pane button');
+        const originalBtnText = btn.innerText;
+        btn.disabled = true;
+        btn.innerText = '⏳ 校验中...';
+
+        try {
+            const res = await fetch('/api/verify-single', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ address: addr })
+            });
+            const json = await res.json();
+            
+            if(!json.found) {
+                alert('Google 无法识别此地址，请检查拼写');
+                btn.disabled = false;
+                btn.innerText = originalBtnText;
+                return;
+            }
+
+            const d = json.data;
+            
+            // 渲染基本信息
+            document.getElementById('resFullAddr').innerText = d.formatted_address;
+            document.getElementById('resState').innerText = d.state || '-';
+            document.getElementById('resCity').innerText = d.city || d.city_alt || '-';
+            
+            // 渲染邮编 (处理香港默认值)
+            const zipEl = document.getElementById('resZip');
+            if (d.zip === '999077') {
+                zipEl.innerHTML = '999077 <span class="badge badge-hk" style="font-size:0.6rem">默认</span>';
+            } else {
+                zipEl.innerText = d.zip || '-';
+            }
+            
+            // ==========================================
+            // 核心升级：智能错误诊断逻辑
+            // ==========================================
+            const issuesList = document.getElementById('resIssues');
+            issuesList.innerHTML = '';
+            let issues = [];
+
+            // 1. 尝试从用户输入中提取邮编 (简单的正则：匹配独立出现的4-7位数字)
+            // 排除掉可能是门牌号的数字 (简单处理)
+            const inputZipMatch = addr.match(/(?<!\d)\d{4,7}(?!\d)/); 
+            const inputZip = inputZipMatch ? inputZipMatch[0] : null;
+
+            // 2. 邮编诊断
+            if (!d.zip && d.zip !== '999077') {
+                // Google 没返回邮编
+                issues.push('<li class="text-danger">❌ <strong>邮编为空</strong> (Google未匹配到邮编)</li>');
+            } else if (inputZip && d.zip && d.zip !== '999077') {
+                // 用户输了邮编，Google 也回了，但不一样
+                // 去除空格比较 (比如 90001 vs 90001)
+                const cleanInput = inputZip.replace(/\s/g, '');
+                const cleanGoogle = d.zip.replace(/\s/g, '');
+                
+                // Google 邮编通常包含用户输入的 (如输入 90001, 返回 90001-1234 算对)
+                if (!cleanGoogle.startsWith(cleanInput)) {
+                    issues.push(`<li class="text-danger">❌ <strong>邮编错误</strong> (输入: ${inputZip} vs 修正: ${d.zip})</li>`);
+                }
+            }
+
+            // 3. 字段缺失诊断
+            if (!d.state) issues.push('<li class="text-danger">❌ <strong>州/省为空</strong></li>');
+            if (!d.city && !d.city_alt) issues.push('<li class="text-danger">❌ <strong>城市为空</strong></li>');
+
+            // 4. 精度诊断 (Type)
+            if (d.location_type === 'ROOFTOP') {
+                issues.push('<li class="text-success">✅ 地址精度完美 (精确到门牌)</li>');
+            } else if (d.location_type === 'RANGE_INTERPOLATED') {
+                issues.push('<li class="text-primary">ℹ️ 地址精度良好 (街道估算)</li>');
+            } else if (d.location_type === 'GEOMETRIC_CENTER') {
+                 issues.push('<li class="text-warning">⚠️ 精度一般 (定位到区域中心，可能缺门牌)</li>');
+            } else if (d.location_type === 'APPROXIMATE') {
+                issues.push('<li class="text-danger">❌ <strong>精度极低</strong> (仅匹配到城市/粗略位置)</li>');
+            }
+
+            // 5. 无异常兜底
+            if (issues.length === 0) {
+                issues.push('<li class="text-success">✅ 地址信息完整，无明显异常</li>');
+            }
+
+            issuesList.innerHTML = issues.join('');
+            document.getElementById('manualResult').classList.remove('d-none');
+
+        } catch (e) {
+            console.error(e);
+            alert('查询出错，请检查网络');
+        } finally {
+            btn.disabled = false;
+            btn.innerText = originalBtnText;
+        }
+    }
+</script>
+
+</body>
+</html>
